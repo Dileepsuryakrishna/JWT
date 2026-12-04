@@ -8,6 +8,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +20,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+	public static final String JWT_COOKIE_NAME = "jwt";
 
 	private static final Logger logger = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
 
@@ -35,16 +38,37 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 			HttpServletRequest request,
 			HttpServletResponse response,
 			FilterChain filterChain) throws ServletException, IOException {
-		String authorizationHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
-
-		if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
-			String token = authorizationHeader.substring(7).trim();
-			if (!token.isEmpty()) {
-				authenticate(token);
-			}
+		String token = extractBearerToken(request);
+		if (token == null) {
+			token = extractCookieToken(request);
+		}
+		if (token != null && !token.isEmpty()) {
+			authenticate(token);
 		}
 
 		filterChain.doFilter(request, response);
+	}
+
+	private String extractBearerToken(HttpServletRequest request) {
+		String authorizationHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
+		if (authorizationHeader != null && authorizationHeader.startsWith("Bearer ")) {
+			String token = authorizationHeader.substring(7).trim();
+			return token.isEmpty() ? null : token;
+		}
+		return null;
+	}
+
+	private String extractCookieToken(HttpServletRequest request) {
+		Cookie[] cookies = request.getCookies();
+		if (cookies == null) {
+			return null;
+		}
+		for (Cookie cookie : cookies) {
+			if (JWT_COOKIE_NAME.equals(cookie.getName())) {
+				return cookie.getValue() == null ? null : cookie.getValue().trim();
+			}
+		}
+		return null;
 	}
 
 	private void authenticate(String token) {

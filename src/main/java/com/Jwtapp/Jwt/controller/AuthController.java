@@ -3,9 +3,15 @@ package com.Jwtapp.Jwt.controller;
 import com.Jwtapp.Jwt.dto.AuthResponse;
 import com.Jwtapp.Jwt.dto.LoginRequest;
 import com.Jwtapp.Jwt.dto.RegisterRequest;
+import com.Jwtapp.Jwt.security.JwtAuthenticationFilter;
 import com.Jwtapp.Jwt.service.AuthService;
 import java.util.Map;
+import java.time.Duration;
+import java.time.Instant;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,7 +36,20 @@ public class AuthController {
 	}
 
 	@PostMapping("/login")
-	public ResponseEntity<AuthResponse> login(@RequestBody LoginRequest request) {
-		return ResponseEntity.ok(authService.loginUser(request));
+	public ResponseEntity<AuthResponse> login(
+			@RequestBody LoginRequest request,
+			HttpServletRequest httpRequest) {
+		AuthResponse authResponse = authService.loginUser(request);
+		Duration maxAge = Duration.between(Instant.now(), authResponse.expiresAt());
+		ResponseCookie cookie = ResponseCookie.from(JwtAuthenticationFilter.JWT_COOKIE_NAME, authResponse.token())
+				.httpOnly(true)
+				.secure(httpRequest.isSecure())
+				.path("/")
+				.maxAge(maxAge.isNegative() ? Duration.ZERO : maxAge)
+				.sameSite("Lax")
+				.build();
+		return ResponseEntity.ok()
+				.header(HttpHeaders.SET_COOKIE, cookie.toString())
+				.body(authResponse);
 	}
 }
